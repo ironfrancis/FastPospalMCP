@@ -1,18 +1,9 @@
-"""FastPospal MCP Server 入口。"""
+"""保留源码启动方式和 app.py 使用的 MCP 实例。"""
 
-from __future__ import annotations
-
-import os
-
-from fastpospal.mcp import mcp  # noqa: F401 — 导入时注册全部工具
+from fastpospal.mcp import mcp
+from fastpospal.mcp.__main__ import main
 
 __all__ = ["mcp", "main"]
-
-
-def main() -> None:
-    host = os.environ.get("MCP_HOST", "127.0.0.1")
-    port = int(os.environ.get("MCP_PORT", "8000"))
-    mcp.run(transport="http", host=host, port=port)
 
 
 if __name__ == "__main__":
