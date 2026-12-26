@@ -69,8 +69,8 @@ EndDate = Annotated[
 ShopNames = Annotated[
     str,
     Field(
-        description="门店名称，逗号分隔多店；留空默认关天培店。可用 POSPAL_SHOP_NAME_TO_ID 配置映射",
-        examples=["关天培店", "关天培店,山阳湖店"],
+        description="单个门店名称，留空使用默认门店。多店请分次查询。可用 POSPAL_SHOP_NAME_TO_ID 配置映射",
+        examples=["示例店"],
     ),
 ]
 ProductKeyword = Annotated[

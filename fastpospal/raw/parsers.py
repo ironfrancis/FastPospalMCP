@@ -97,7 +97,7 @@ def parse_ticket_rows(content_view: str) -> list[dict[str, Any]]:
 
     rows: list[dict[str, Any]] = []
     for tr in soup.select("tbody tr"):
-        if _is_empty_placeholder_row(tr):
+        if "ticketItemRow" in tr.get("class", []) or _is_empty_placeholder_row(tr):
             continue
         ticket_id = tr.get("data") or tr.get("data-id")
         cells = _parse_table_cells(tr, skip_leading=skip_leading)

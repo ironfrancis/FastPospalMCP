@@ -572,6 +572,24 @@ class PospalService:
 
     # ── 营业 / 销售报表 ────────────────────────────────────
 
+    def _sales_store_ids(self, user_ids: list[int] | None) -> list[int]:
+        """仅省略门店时使用登录店，避免向报表提交空筛选条件。"""
+        if user_ids is None:
+            if self.client.user_id is None:
+                self.client.ensure_login()
+            if self.client.user_id is None:
+                raise RuntimeError("未获取到 userId")
+            user_ids = [self.client.user_id]
+        if not user_ids or any(type(uid) is not int or uid <= 0 for uid in user_ids):
+            raise ValueError("请提供有效的门店 ID")
+        return user_ids
+
+    def _report_store_name(self, user_id: int | None) -> str | None:
+        # Dashboard 标题仅标识登录门店。
+        if user_id is not None and user_id != self.client.user_id:
+            return None
+        return self.client.get_store_name()
+
     def business_summary(
         self,
         *,
@@ -591,7 +609,7 @@ class PospalService:
         )
         return {
             "successed": result.get("successed"),
-            "store_name": self.client.get_store_name(),
+            "store_name": self._report_store_name(uid),
             "begin_datetime": begin_datetime,
             "end_datetime": end_datetime,
             "metrics": parse_business_summary_view(result.get("view") or ""),
@@ -654,11 +672,11 @@ class PospalService:
         user_id: int | None = None,
     ) -> dict[str, Any]:
         """商品销售明细汇总（总单数、商品实收、利润等）。"""
-        uid = user_id or self.client.user_id
+        (uid,) = self._sales_store_ids(None if user_id is None else [user_id])
         criteria: dict[str, Any] = {
             "beginDateTime": begin_datetime,
             "endDateTime": end_datetime,
-            "userId": uid,
+            "userIds[]": uid,
             "orderSource": order_source,
             "pageIndex": page_index,
             "pageSize": page_size,
@@ -669,7 +687,7 @@ class PospalService:
         items = parse_html_table(page.get("contentView") or "")
         return {
             "successed": summary.get("successed") and page.get("successed"),
-            "store_name": self.client.get_store_name(),
+            "store_name": self._report_store_name(uid),
             "begin_datetime": begin_datetime,
             "end_datetime": end_datetime,
             "order_source": order_source or "全部渠道",
@@ -701,7 +719,7 @@ class PospalService:
         result = self.client.ajax("/CardReport/LoadRechargeLogsSummary", criteria)
         return {
             "successed": result.get("successed"),
-            "store_name": self.client.get_store_name(),
+            "store_name": self._report_store_name(uid),
             "begin_datetime": begin_datetime,
             "end_datetime": end_datetime,
             "totalRecord": result.get("totalRecord", 0),
@@ -739,7 +757,7 @@ class PospalService:
         logs = parse_html_table(page.get("contentView") or "")
         return {
             "successed": summary.get("successed") and page.get("successed"),
-            "store_name": self.client.get_store_name(),
+            "store_name": self._report_store_name(uid),
             "begin_datetime": begin_datetime,
             "end_datetime": end_datetime,
             "totalRecord": summary.get("totalRecord", 0),
@@ -766,8 +784,7 @@ class PospalService:
         page_size: int = 20,
         user_ids: list[int] | None = None,
     ) -> dict[str, Any]:
-        uid = self.client.user_id
-        ids = user_ids or ([uid] if uid else [])
+        ids = self._sales_store_ids(user_ids)
         criteria: dict[str, Any] = {
             "sn": sn,
             "beginTime": begin_time,
@@ -785,9 +802,8 @@ class PospalService:
         }
         form: list[tuple[str, str]] = [(k, str(v)) for k, v in criteria.items()]
         for store_id in ids:
-            form.append(("userIds", str(store_id)))
+            form.append(("userIds[]", str(store_id)))
 
-        self.client.ensure_login()
         summary = self.client.ajax_form("/Report/LoadTicketSummary", form)
         page = self.client.ajax_form("/Report/LoadTicketsByPage", form)
         tickets = parse_ticket_rows(page.get("contentView") or "")
