@@ -598,7 +598,7 @@ class PospalService:
         user_id: int | None = None,
     ) -> dict[str, Any]:
         """Dashboard 营业概况（营业实收、客单数等）。"""
-        uid = user_id or self.client.user_id
+        (uid,) = self._sales_store_ids(None if user_id is None else [user_id])
         result = self.client.ajax(
             "/Dashboard/LoadBusinessSummary",
             {
@@ -627,7 +627,7 @@ class PospalService:
         user_id: int | None = None,
     ) -> dict[str, Any]:
         """ReportV2 商品销售汇总分页（与银豹后台「报表→商品销售」一致）。"""
-        uid = user_id or self.client.user_id
+        (uid,) = self._sales_store_ids(None if user_id is None else [user_id])
         form: list[tuple[str, str]] = [
             ("groupByArtNo", "false"),
             ("keyword", keyword or ""),
@@ -708,7 +708,7 @@ class PospalService:
         user_id: int | None = None,
     ) -> dict[str, Any]:
         """会员充值汇总（总充值金额、总赠送金额、记录数）。"""
-        uid = user_id or self.client.user_id
+        (uid,) = self._sales_store_ids(None if user_id is None else [user_id])
         criteria: dict[str, Any] = {
             "beginDateTime": begin_datetime,
             "endDateTime": end_datetime,
@@ -739,7 +739,7 @@ class PospalService:
         user_id: int | None = None,
     ) -> dict[str, Any]:
         """会员充值明细分页（逐笔充值流水）。"""
-        uid = user_id or self.client.user_id
+        (uid,) = self._sales_store_ids(None if user_id is None else [user_id])
         summary_criteria: dict[str, Any] = {
             "beginDateTime": begin_datetime,
             "endDateTime": end_datetime,

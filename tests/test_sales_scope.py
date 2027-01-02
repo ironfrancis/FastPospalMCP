@@ -114,3 +114,26 @@ def test_single_shop_lookup_rejects_ambiguous_and_unknown_names(monkeypatch):
         resolve_shop_id("Example A,Example B")
     with pytest.raises(ValueError):
         resolve_shop_id("Unknown")
+
+
+@pytest.mark.parametrize("bad", [0, -1])
+def test_invalid_shop_never_falls_back_to_login(reports, monkeypatch, bad):
+    service, calls = reports
+    monkeypatch.setenv("POSPAL_SHOP_NAME_TO_ID", '{"A": "%s"}' % bad)
+    with pytest.raises(ValueError, match="POSPAL_SHOP_NAME_TO_ID"):
+        resolve_shop_id("A")
+    for query in (service.business_summary, service.list_product_sale_by_page,
+                  service.recharge_summary, service.list_recharge_logs):
+        with pytest.raises(ValueError):
+            query(begin_datetime=BEGIN, end_datetime=END, user_id=bad)
+    assert not calls
+
+
+def test_nested_item_table_is_not_a_receipt():
+    from fastpospal.raw.parsers import parse_ticket_rows
+
+    nested = """<table><thead><tr><th>商品</th></tr></thead>
+    <tbody><tr><td>Example</td><td>1</td></tr></tbody></table>"""
+    assert parse_ticket_rows(TICKET_TABLE.replace(">Item<", ">" + nested + "<")) == [
+        {"ticketId": "7", "门店": "Example B", "流水号": "TEST-1"}
+    ]
