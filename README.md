@@ -217,11 +217,7 @@ AI Agent
 
 <img width="1672" height="941" alt="ChatGPT Image 2026年7月9日 05_22_19" src="https://github.com/user-attachments/assets/41b0929b-6b4c-488c-9ae9-38d0a21c95d4" />
 
-## License
-
-MIT
-
-### 商品局部更新的可选核对步骤
+## 商品局部更新的可选核对步骤
 
 从 `fastpospal.raw.product_update` 导入 `preview_product_update`。以下为合成示例，仅演示读取和预览。
 
@@ -233,3 +229,7 @@ print(plan.changes)
 仅支持名称、售价和进价。缺失会员价、单位、图片、标签、供货范围或副条码列表时拒绝生成预览。获准保存前，调用 `plan.checked_payload(service)` 重新核对快照，返回保留原字段的字典。请核对该商品是否支持完整详情回传。保存由调用方另行处理，保存后用 `plan.verify(service)` 核对身份、目标字段和上述列表。结果不明时先核对原记录，勿重复提交。
 
 预览不授予权限，也不提供原子并发控制。列表排序或后台规范化可能触发人工核对。现有 `update_product` 和 MCP 写工具行为不变。
+
+## License
+
+MIT

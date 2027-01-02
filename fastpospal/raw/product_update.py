@@ -20,10 +20,12 @@ def _digest(value: object) -> str:
 
 
 def _read(service: PospalService, product_id: int) -> dict:
+    if type(product_id) is not int or product_id <= 0:
+        raise ValueError("商品 ID 必须为正整数")
     service.client.ensure_login()
     store = service.client.user_id
     product = service.get_product(product_id)
-    if (type(product_id) is not int or product_id <= 0 or not store
+    if (not store
             or str(product.get("userId")) != str(store)
             or str(product.get("id")) != str(product_id)
             or not str(product.get("uid", "")).isdecimal() or int(product["uid"]) <= 0):
