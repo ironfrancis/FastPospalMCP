@@ -169,7 +169,7 @@ class PospalService:
         products = parse_product_rows(page.get("contentView") or "")
         return {
             "successed": summary.get("successed") and page.get("successed"),
-            "totalRecord": summary.get("totalRecord", 0),
+            "totalRecord": summary.get("totalRecord"),
             "pageIndex": page_index,
             "pageSize": page_size,
             "products": products,
@@ -182,25 +182,67 @@ class PospalService:
             raise RuntimeError("商品不存在")
         return product
 
+    def _exact_product(self, barcode: str) -> tuple[int, dict[str, Any]] | None:
+        """列表仅提供候选，详情中的主条码才用于精确匹配。"""
+        if not isinstance(barcode, str) or not barcode.strip():
+            raise ValueError("请提供非空条码字符串")
+        self.client.ensure_login()
+        store = self.client.user_id
+        if not store:
+            raise RuntimeError("未获取到 userId")
+        candidates: dict[int, str | None] = {}
+        page_size = 20
+        for status in ("1", "0"):
+            seen: set[int] = set()
+            total = None
+            page = 1
+            while True:
+                result = self.list_products(
+                    keyword=barcode, enable=status, page_index=page, page_size=page_size, user_id=store
+                )
+                count = result["totalRecord"]
+                if result["successed"] is not True or type(count) is not int or count < 0:
+                    raise RuntimeError("商品查询不完整")
+                if count > 100:
+                    raise RuntimeError("条码候选过多，请缩小查询范围")
+                if total is not None and count != total:
+                    raise RuntimeError("商品总数发生变化")
+                total = count
+                if len(result["products"]) != min(page_size, total - len(seen)):
+                    raise RuntimeError("商品分页不完整")
+                for row in result["products"]:
+                    pid, uid = row["productId"], row.get("uid")
+                    if pid in seen or candidates.setdefault(pid, uid) != uid:
+                        raise RuntimeError("商品分页重复或 UID 不一致")
+                    seen.add(pid)
+                if len(seen) == total:
+                    break
+                page += 1
+
+        match = None
+        for pid, uid in candidates.items():
+            product = self.get_product(pid)
+            if str(product.get("id")) != str(pid) or str(product.get("userId")) != str(store):
+                raise RuntimeError("商品详情 ID 或门店不一致")
+            if product.get("barcode") is not None and not isinstance(product["barcode"], str):
+                raise RuntimeError("商品条码格式异常")
+            if uid is not None and str(product.get("uid")) != str(uid):
+                raise RuntimeError("商品详情 UID 不一致")
+            if product.get("barcode") == barcode:
+                if match is not None:
+                    raise RuntimeError("条码对应多个商品，请按商品 ID 核对")
+                match = pid, product
+        return match
+
     def find_product_by_barcode(self, barcode: str) -> dict[str, Any]:
-        listed = self.list_products(keyword=barcode, page_size=5)
-        for item in listed["products"]:
-            if item.get("barcode") == barcode and item.get("productId"):
-                return self.get_product(item["productId"])
-        if listed["products"]:
-            first_id = listed["products"][0].get("productId")
-            if first_id:
-                return self.get_product(int(first_id))
-        raise RuntimeError(f"未找到条码为 {barcode} 的商品")
+        match = self._exact_product(barcode)
+        if match is None:
+            raise RuntimeError(f"未找到条码为 {barcode} 的商品")
+        return match[1]
 
     def find_product_id_by_barcode(self, barcode: str) -> int | None:
-        listed = self.list_products(keyword=barcode, page_size=5)
-        for item in listed["products"]:
-            if item.get("barcode") == barcode and item.get("productId"):
-                return int(item["productId"])
-        if listed["products"] and listed["products"][0].get("productId"):
-            return int(listed["products"][0]["productId"])
-        return None
+        match = self._exact_product(barcode)
+        return match[0] if match else None
 
     # ── 商品（写） ────────────────────────────────────────
 
@@ -240,7 +282,21 @@ class PospalService:
             buy_price=buy_price,
         )
         result = self.save_product(payload)
-        product_id = self.find_product_id_by_barcode(bc)
+        # 保存已成功，即使索引尚未更新也不能引导调用方重新建档。
+        try:
+            match = self._exact_product(bc)
+            if match and result.get("productUid") is not None and (
+                str(match[1].get("uid")) != str(result["productUid"])
+            ):
+                match = None
+        except Exception:
+            match = None
+        if match is None:
+            return {
+                **result, "barcode": bc, "productId": None,
+                "lookupWarning": "保存成功，商品 ID 尚未确认，请核对原记录，勿重复创建",
+            }
+        product_id = match[0]
         return {
             **result,
             "barcode": bc,
