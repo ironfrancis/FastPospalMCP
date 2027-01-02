@@ -225,3 +225,42 @@ def parse_summary_span(summary_view: str) -> dict[str, str]:
         if key:
             metrics[key] = match.group(2).strip()
     return metrics
+
+
+def parse_ticket_report(content_view: str) -> list[dict[str, Any]]:
+    """先分离展开行，再按所在主行及流水号核对整单备注。"""
+    soup = BeautifulSoup(content_view, "html.parser")
+    notes: dict[int, tuple[str, str]] = {}
+    index = -1
+    for tr in soup.select("tbody tr"):
+        if tr.find_parent("tr") is not None:
+            continue
+        classes = tr.get("class", [])
+        if "ticketItemRow" not in classes:
+            if not _is_empty_placeholder_row(tr) and tr.select("td"):
+                index += 1
+            continue
+        for span in tr.select("span.ticketRemark"):
+            if span.find_parent("tr") is not tr:
+                continue
+            keys = [c[3:] for c in classes if c.startswith("sn_") and len(c) > 3]
+            if index < 0 or len(keys) != 1 or index in notes:
+                raise ValueError("无法唯一关联小票备注")
+            notes[index] = (keys[0], span.get_text("", strip=True).removeprefix("备注：").strip())
+        tr.extract()
+
+    tickets = parse_ticket_rows(str(soup))
+    for position, (serial, note) in notes.items():
+        if position >= len(tickets) or tickets[position].get("流水号") != serial:
+            raise ValueError("小票备注与流水号不匹配")
+        tickets[position]["ticketRemark"] = note
+    return tickets
+
+
+def parse_sale_details(content_view: str) -> list[dict[str, Any]]:
+    """保留原始列，另提供不含占位符的商品行备注。"""
+    items = parse_html_table(content_view)
+    for item in items:
+        note = item.get("TicketItemRemark", "")
+        item["itemRemark"] = "" if note == "-" else note
+    return items

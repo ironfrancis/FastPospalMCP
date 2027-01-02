@@ -20,7 +20,8 @@ from fastpospal.raw.parsers import (
     parse_product_rows,
     parse_stock_change_rows,
     parse_summary_span,
-    parse_ticket_rows,
+    parse_sale_details,
+    parse_ticket_report,
 )
 
 
@@ -666,7 +667,7 @@ class PospalService:
         }
         summary = self.client.ajax("/Report/LoadProductSaleDetailsSummary", criteria)
         page = self.client.ajax("/Report/LoadProductSaleDetailsByPage", criteria)
-        items = parse_html_table(page.get("contentView") or "")
+        items = parse_sale_details(page.get("contentView") or "")
         return {
             "successed": summary.get("successed") and page.get("successed"),
             "store_name": self.client.get_store_name(),
@@ -790,7 +791,7 @@ class PospalService:
         self.client.ensure_login()
         summary = self.client.ajax_form("/Report/LoadTicketSummary", form)
         page = self.client.ajax_form("/Report/LoadTicketsByPage", form)
-        tickets = parse_ticket_rows(page.get("contentView") or "")
+        tickets = parse_ticket_report(page.get("contentView") or "")
         total = summary.get("totalRecord", 0)
         result: dict[str, Any] = {
             "successed": summary.get("successed") and page.get("successed"),
