@@ -220,3 +220,7 @@ AI Agent
 ## License
 
 MIT
+
+### AJAX 提交结果核对
+
+`ajax` 和 `ajax_form` 仅对明确列出的查询在收到登录页时重新登录并重试一次。其他路径不自动重发，也不跟随重定向。传输中断、非 2xx 状态或无效 JSON 会抛出 `fastpospal.raw.PospalOutcomeUnknown`（继承 `PospalApiError`）。若涉及写入，请先按原单号或业务标识核对结果，避免直接重新提交。

@@ -21,6 +21,21 @@ class PospalApiError(Exception):
     """API 返回业务错误。"""
 
 
+class PospalOutcomeUnknown(PospalApiError):
+    """提交后无法确认结果。写操作应先核对原记录。"""
+
+
+# 只允许明确审核过的查询在遇到登录页时重试一次。
+_RETRYABLE_QUERIES = frozenset({
+    "/Product/FindProduct",
+    "/Product/LoadProductSummary",
+    "/Product/LoadProductsByPage",
+    "/Report/LoadProductSaleDetailsSummary",
+    "/Report/LoadProductSaleDetailsByPage",
+    "/Dashboard/LoadBusinessSummary",
+})
+
+
 class PospalClient:
     """银豹云后台 Web API 客户端。"""
 
@@ -206,43 +221,38 @@ class PospalClient:
     def ajax_form(self, path: str, form: list[tuple[str, str]]) -> dict[str, Any]:
         """POST form-urlencoded，支持重复 key（如 userIds=1&userIds=2）。"""
         self.ensure_login()
-        response = self._client.post(
-            f"{self.base_url}{path}",
-            content=urlencode(form, doseq=True),
-            headers={"Content-Type": "application/x-www-form-urlencoded; charset=UTF-8"},
-        )
-        text = response.text.strip()
-        if text.startswith("<"):
-            raise PospalApiError(f"非 JSON 响应 ({response.status_code}): {text[:200]}")
-        try:
-            return response.json()
-        except json.JSONDecodeError as exc:
-            raise PospalApiError(f"JSON 解析失败: {text[:200]}") from exc
+        return self._ajax_post(path, urlencode(form, doseq=True))
 
     def ajax(self, path: str, data: dict[str, Any] | None = None) -> dict[str, Any]:
         """调用云后台 AJAX 接口（POST form-urlencoded）。"""
         self.ensure_login()
-        response = self._client.post(
-            f"{self.base_url}{path}",
-            data=data or {},
-            headers={"Content-Type": "application/x-www-form-urlencoded; charset=UTF-8"},
-        )
-        text = response.text.strip()
-        if text.startswith("<"):
-            if "website.account.login.js" in text or "/Account/Signin" in text:
-                self.login(force=True)
-                response = self._client.post(
+        return self._ajax_post(path, data or {})
+
+    def _ajax_post(self, path: str, payload: str | dict[str, Any]) -> dict[str, Any]:
+        def send() -> httpx.Response:
+            try:
+                return self._client.post(
                     f"{self.base_url}{path}",
-                    data=data or {},
+                    content=payload if isinstance(payload, str) else None,
+                    data=payload if isinstance(payload, dict) else None,
                     headers={"Content-Type": "application/x-www-form-urlencoded; charset=UTF-8"},
+                    follow_redirects=False,  # 307/308 可能再次提交 POST
                 )
-                text = response.text.strip()
-            if text.startswith("<"):
-                raise PospalApiError(f"非 JSON 响应 ({response.status_code}): {text[:200]}")
+            except httpx.TransportError:
+                raise PospalOutcomeUnknown("请求中断，结果未知，请先核对原记录") from None
+
+        response = send()
+        text = response.text.strip()
+        if (path in _RETRYABLE_QUERIES and text.startswith("<")
+                and ("website.account.login.js" in text or "/Account/Signin" in text)):
+            self.login(force=True)
+            response = send()
+        if not response.is_success:
+            raise PospalOutcomeUnknown(f"HTTP {response.status_code}，结果未知，请先核对原记录")
         try:
             return response.json()
-        except json.JSONDecodeError as exc:
-            raise PospalApiError(f"JSON 解析失败: {text[:200]}") from exc
+        except (ValueError, UnicodeError):
+            raise PospalOutcomeUnknown("响应不是有效 JSON，结果未知，请先核对原记录") from None
 
     def waimai_post(
         self,
