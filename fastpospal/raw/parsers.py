@@ -92,6 +92,9 @@ def parse_product_rows(content_view: str) -> list[dict[str, Any]]:
 def parse_ticket_rows(content_view: str) -> list[dict[str, Any]]:
     """解析 /Report/LoadTicketsByPage 返回的 HTML 表格。"""
     soup = BeautifulSoup(content_view, "html.parser")
+    # 展开行还可能有独立的表头和商品行，先移除整个子树。
+    for detail in soup.select("tr.ticketItemRow"):
+        detail.extract()
     headers = _parse_table_headers(soup)
     skip_leading = _count_leading_skip_columns(soup)
 
